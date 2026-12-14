@@ -1,201 +1,213 @@
-import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { MessageCircle } from "lucide-react";
-import { AdminHideForm } from "@/components/AdminHideForm";
-import { AdminMapLoader } from "@/components/AdminMapLoader";
-import { AdminStatusForm } from "@/components/AdminStatusForm";
-import { rtRw } from "@/components/AspirasiCard";
+import { ExportButton } from "@/components/ExportButton";
 import { StatusChip } from "@/components/StatusChip";
-import { StatusTimeline } from "@/components/StatusTimeline";
-import { buttonClass } from "@/components/ui";
-import { getAdminDetail } from "@/lib/admin-data";
-import { formatDateTime } from "@/lib/dates";
-import { HIDE_REASON_LABEL, isHideReason } from "@/lib/status";
-import { buildWhatsappLink, buildWhatsappMessage } from "@/lib/whatsapp";
+import { buttonClass, fieldClass, labelClass } from "@/components/ui";
+import { requireAdmin } from "@/lib/admin";
+import {
+  ADMIN_PAGE_SIZE,
+  countByStatus,
+  filtersToQuery,
+  listAdminSubmissions,
+  parseAdminFilters,
+} from "@/lib/admin-data";
+import { formatDate } from "@/lib/dates";
+import { listCategories } from "@/lib/public-data";
+import { STATUS_LABEL, SUBMISSION_STATUSES } from "@/lib/status";
 
-export const metadata: Metadata = { title: "Detail Pengajuan" };
+export const dynamic = "force-dynamic";
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid gap-1 py-3 sm:grid-cols-[180px_1fr] sm:gap-4">
-      <dt className="text-sm font-semibold text-tanah">{label}</dt>
-      <dd className="min-w-0 break-words text-base">{children}</dd>
-    </div>
-  );
+type Search = Record<string, string | string[] | undefined>;
+
+function yesNo(value: boolean | undefined): string {
+  return value === undefined ? "" : value ? "ya" : "tidak";
 }
 
-export default async function DetailPengajuanPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const item = await getAdminDetail(id);
-  if (!item) notFound();
+export default async function AdminPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireAdmin();
+  const { page, ...filters } = parseAdminFilters(await searchParams);
+  const [{ rows, total }, counts, categories] = await Promise.all([
+    listAdminSubmissions(filters, page),
+    countByStatus(),
+    listCategories(),
+  ]);
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-  const lastNote = item.history.find((h) => h.note)?.note ?? null;
-  const waLink = item.identity
-    ? buildWhatsappLink(
-        item.identity.whatsapp,
-        buildWhatsappMessage({
-          name: item.identity.name,
-          ticketCode: item.ticketCode,
-          title: item.title,
-          status: item.status,
-          response: lastNote,
-          checkStatusUrl: `${siteUrl}/cek-status`,
-        }),
-      )
-    : null;
-  const place = rtRw(item);
-  const reason = isHideReason(item.hiddenReason) ? HIDE_REASON_LABEL[item.hiddenReason] : null;
+  const activeQuery = filtersToQuery(filters);
+  const pages = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE));
+  const pageHref = (halaman: number) => {
+    const q = filtersToQuery({ ...filters, page: halaman });
+    return q ? `/admin?${q}` : "/admin";
+  };
 
   return (
-    <div className="space-y-10">
-      <p>
-        <Link href="/admin" className="py-3 text-base font-semibold text-pagar underline underline-offset-4">
-          Kembali ke daftar pengajuan
-        </Link>
-      </p>
-
-      <div>
-        <div className="mb-3 flex flex-wrap items-center gap-3">
-          <StatusChip status={item.status} />
-          <span className="text-base font-semibold">{item.ticketCode}</span>
-        </div>
-        <h1 className="font-judul h1">{item.title}</h1>
+    <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-judul h2">Daftar pengajuan</h1>
+        <ExportButton href={activeQuery ? `/admin/unduh?${activeQuery}` : "/admin/unduh"} />
       </div>
 
-      <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-        <div className="space-y-10">
-          <section aria-labelledby="isi-judul">
-            <h2 id="isi-judul" className="h3 mb-2">
-              Isi pengajuan
-            </h2>
-            <dl className="divide-y divide-garis border-y border-garis">
-              <Row label="Dikirim">{formatDateTime(item.createdAt)}</Row>
-              <Row label="Kategori">{item.category}</Row>
-              <Row label="Isi">
-                <span className="whitespace-pre-line">{item.body}</span>
-              </Row>
-              <Row label="RT/RW">{place ?? "Tidak diisi"}</Row>
-              <Row label="Tampil publik">
-                {item.isPublic ? "Pengirim mengizinkan" : "Pengirim tidak mengizinkan"}
-                {item.isHidden && (
-                  <span className="mt-1 block font-semibold text-merah">
-                    Disembunyikan{reason ? `: ${reason}` : ""}
-                    {item.hiddenNote ? ` (${item.hiddenNote})` : ""}
-                  </span>
-                )}
-              </Row>
-            </dl>
-          </section>
+      <dl className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {SUBMISSION_STATUSES.map((s) => (
+          <div key={s} className="rounded-kartu border border-garis bg-surface p-4">
+            <dt className="text-sm font-medium text-tanah">{STATUS_LABEL[s]}</dt>
+            <dd className="h3 tabular-nums">{counts[s]}</dd>
+          </div>
+        ))}
+      </dl>
 
-          <section aria-labelledby="lokasi-judul">
-            <h2 id="lokasi-judul" className="h3 mb-3">
-              Lokasi
-            </h2>
-            {item.latitude !== null && item.longitude !== null ? (
-              <>
-                <AdminMapLoader lat={item.latitude} lng={item.longitude} />
-                <p className="mt-2 text-sm font-medium leading-normal text-tanah">
-                  {item.latitude.toFixed(6)}, {item.longitude.toFixed(6)} ·{" "}
-                  <a
-                    href={`https://www.openstreetmap.org/?mlat=${item.latitude}&mlon=${item.longitude}#map=18/${item.latitude}/${item.longitude}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-pagar underline underline-offset-4"
-                  >
-                    Buka di OpenStreetMap
-                  </a>
-                </p>
-              </>
-            ) : (
-              <p className="text-base">Titik lokasi tidak diisi.</p>
-            )}
-          </section>
+      {/* key memaksa isian kembali ke nilai filter aktif setelah navigasi. */}
+      <form
+        key={activeQuery}
+        method="get"
+        action="/admin"
+        className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <div className="sm:col-span-2 lg:col-span-4">
+          <label htmlFor="q" className={labelClass}>
+            Cari
+          </label>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            defaultValue={filters.q ?? ""}
+            placeholder="Kode tiket, judul, nama pelapor, atau No. WA"
+            className={fieldClass}
+          />
+        </div>
+        <div>
+          <label htmlFor="status" className={labelClass}>Status</label>
+          <select id="status" name="status" defaultValue={filters.status ?? ""} className={fieldClass}>
+            <option value="">Semua status</option>
+            {SUBMISSION_STATUSES.map((s) => (
+              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="kategori" className={labelClass}>Kategori</label>
+          <select id="kategori" name="kategori" defaultValue={filters.categoryId ?? ""} className={fieldClass}>
+            <option value="">Semua kategori</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="dari" className={labelClass}>Dari tanggal</label>
+          <input id="dari" name="dari" type="date" defaultValue={filters.from ?? ""} className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor="sampai" className={labelClass}>Sampai tanggal</label>
+          <input id="sampai" name="sampai" type="date" defaultValue={filters.to ?? ""} className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor="mode" className={labelClass}>Mode</label>
+          <select id="mode" name="mode" defaultValue={filters.mode ?? ""} className={fieldClass}>
+            <option value="">Semua mode</option>
+            <option value="anonim">Anonim</option>
+            <option value="identitas">Dengan identitas</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="publik" className={labelClass}>Tampil publik</label>
+          <select id="publik" name="publik" defaultValue={yesNo(filters.isPublic)} className={fieldClass}>
+            <option value="">Semua</option>
+            <option value="ya">Ya</option>
+            <option value="tidak">Tidak</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="sembunyi" className={labelClass}>Disembunyikan</label>
+          <select id="sembunyi" name="sembunyi" defaultValue={yesNo(filters.isHidden)} className={fieldClass}>
+            <option value="">Semua</option>
+            <option value="ya">Ya</option>
+            <option value="tidak">Tidak</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
+          <button type="submit" className={buttonClass("utama")}>Terapkan</button>
+          {activeQuery && (
+            <Link href="/admin" className="py-3 font-semibold text-pagar underline underline-offset-4">
+              Hapus filter
+            </Link>
+          )}
+        </div>
+      </form>
 
-          <section aria-labelledby="foto-judul">
-            <h2 id="foto-judul" className="h3 mb-3">
-              Foto
-            </h2>
-            {item.photos.length ? (
-              <div className="flex flex-wrap gap-4">
-                {item.photos.map((photo) => (
-                  <a key={photo.id} href={`/admin/foto/${photo.id}`} target="_blank" rel="noopener noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/admin/foto/${photo.id}`} alt="Foto lampiran pengajuan" className="max-h-80 rounded-kartu border border-garis object-contain" />
-                  </a>
+      <p className="mb-3 text-sm font-medium text-tanah">{total} pengajuan</p>
+
+      {rows.length === 0 ? (
+        <p>{activeQuery ? "Tidak ada pengajuan yang cocok dengan filter ini." : "Belum ada pengajuan."}</p>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto rounded-kartu border border-garis bg-surface md:block">
+            <table className="w-full text-left text-[15px]">
+              <thead>
+                <tr className="border-b border-garis">
+                  {["Kode tiket", "Tanggal", "Kategori", "Judul", "Mode", "Status", "Publik", "Disembunyikan"].map((h) => (
+                    <th key={h} scope="col" className="px-4 py-3 font-semibold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="border-b border-garis last:border-b-0 hover:bg-hijau-100">
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums">{r.ticketCode}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{formatDate(r.createdAt)}</td>
+                    <td className="px-4 py-3">{r.category}</td>
+                    <td className="px-4 py-3">
+                      <Link href={`/admin/pengajuan/${r.id}`} className="font-semibold text-pagar underline underline-offset-4">
+                        {r.title}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">{r.anonymous ? "Anonim" : "Identitas"}</td>
+                    <td className="px-4 py-3"><StatusChip status={r.status} /></td>
+                    <td className="px-4 py-3">{r.isPublic ? "Ya" : "Tidak"}</td>
+                    <td className="px-4 py-3">{r.isHidden ? "Ya" : "Tidak"}</td>
+                  </tr>
                 ))}
-              </div>
-            ) : (
-              <p className="text-base">Tidak ada foto.</p>
-            )}
-          </section>
+              </tbody>
+            </table>
+          </div>
 
-          <section aria-labelledby="pelapor-judul">
-            <h2 id="pelapor-judul" className="h3 mb-2">
-              Pelapor
-            </h2>
-            {item.identity ? (
-              <>
-                <dl className="divide-y divide-garis border-y border-garis">
-                  <Row label="Nama">{item.identity.name}</Row>
-                  <Row label="No. WhatsApp">{item.identity.whatsapp}</Row>
-                  <Row label="Email">{item.identity.email ?? "Tidak diisi"}</Row>
-                  <Row label="Alamat">{item.identity.address ?? "Tidak diisi"}</Row>
-                </dl>
-                {waLink && (
-                  <a
-                    href={waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`${buttonClass("utama")} mt-5`}
-                  >
-                    <MessageCircle size={20} strokeWidth={1.75} aria-hidden="true" />
-                    Kirim kabar via WhatsApp
-                  </a>
-                )}
-                <p className="mt-2 text-sm font-medium leading-normal text-tanah">
-                  Pesan disusun dari status dan tanggapan terakhir. Simpan perubahan status dulu bila ingin pesannya ikut diperbarui.
-                </p>
-              </>
-            ) : (
-              <p className="text-base">Pengirim anonim. Tidak ada data diri yang tersimpan.</p>
-            )}
-          </section>
-        </div>
+          <ul className="flex flex-col gap-3 md:hidden">
+            {rows.map((r) => (
+              <li key={r.id}>
+                <Link href={`/admin/pengajuan/${r.id}`} className="block rounded-kartu border border-garis bg-surface p-4">
+                  <span className="mb-2 flex items-center justify-between gap-3">
+                    <span className="text-sm font-medium tabular-nums text-tanah">{r.ticketCode}</span>
+                    <StatusChip status={r.status} />
+                  </span>
+                  <span className="block font-semibold">{r.title}</span>
+                  <span className="block text-sm font-medium text-tanah">
+                    {r.category} · {formatDate(r.createdAt)}
+                  </span>
+                  <span className="block text-sm font-medium text-tanah">
+                    {r.anonymous ? "Anonim" : "Dengan identitas"} · {r.isPublic ? "Publik" : "Tidak publik"}
+                    {r.isHidden ? " · Disembunyikan" : ""}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
-        <aside className="space-y-10">
-          <section aria-labelledby="ubah-judul" className="rounded-kartu border border-garis bg-surface p-5">
-            <h2 id="ubah-judul" className="h3 mb-4">
-              Ubah status
-            </h2>
-            <AdminStatusForm id={item.id} current={item.status} />
-          </section>
-
-          <section aria-labelledby="sembunyi-judul" className="rounded-kartu border border-garis bg-surface p-5">
-            <h2 id="sembunyi-judul" className="h3 mb-3">
-              Tampilan publik
-            </h2>
-            {item.isPublic ? (
-              <>
-                {item.isHidden && (
-                  <p className="mb-4 text-base">Pengajuan ini sedang disembunyikan{reason ? ` (${reason})` : ""}.</p>
-                )}
-                <AdminHideForm id={item.id} hidden={item.isHidden} />
-              </>
-            ) : (
-              <p className="text-base">Pengirim tidak mengizinkan pengajuan ini tampil di publik, jadi tidak ada yang perlu disembunyikan.</p>
-            )}
-          </section>
-
-          <section aria-labelledby="riwayat-judul">
-            <h2 id="riwayat-judul" className="h3 mb-5">
-              Riwayat status
-            </h2>
-            <StatusTimeline entries={item.history} />
-          </section>
-        </aside>
-      </div>
-    </div>
+      {pages > 1 && (
+        <nav aria-label="Halaman daftar" className="mt-8 flex items-center justify-between gap-4">
+          {page > 1 ? (
+            <Link href={pageHref(page - 1)} className={buttonClass("sekunder")}>Sebelumnya</Link>
+          ) : (
+            <span />
+          )}
+          <p className="font-medium">Halaman {page} dari {pages}</p>
+          {page < pages ? (
+            <Link href={pageHref(page + 1)} className={buttonClass("sekunder")}>Berikutnya</Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      )}
+    </>
   );
 }

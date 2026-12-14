@@ -29,7 +29,8 @@ export default async function KirimPage() {
   let failed = false;
   try {
     categories = await listCategories();
-  } catch {
+  } catch (error) {
+    console.error("Gagal memuat kategori:", error);
     failed = true;
   }
   const { center, zoom } = mapCenter();
