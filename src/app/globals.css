@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+/* Token dari DESIGN.md bagian 3, 4, dan 7. */
+@theme {
+  --color-hijau-900: #2d3126;
+  --color-hijau-700: #394637;
+  --color-hijau-600: #4e583d;
+  --color-hijau-500: #5a6934;
+  --color-hijau-100: #e1e4da;
+  --color-krem: #f9f1e0;
+  --color-surface: #fdf9f3;
+  --color-garis: #d4cebf;
+  --color-garis-input: #89877a;
+  --color-tanah: #524935;
+  --color-senja: #f1c9ae;
+  --color-senja-100: #f7e1d2;
+  --color-langit: #9bb5cd;
+  --color-langit-100: #d7e1eb;
+  --color-pagar: #023f66;
+  --color-merah: #9a3324;
+  --color-merah-100: #eedfdc;
+
+  --font-judul: "Fraunces Variable", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+
+  --radius-kartu: 14px;
+  --radius-isian: 10px;
+  --radius-chip: 6px;
+
+  --shadow-melayang: 0 8px 24px rgba(45, 49, 38, 0.12);
+
+  --container-isi: 1120px;
+}
+
+html {
+  background: var(--color-krem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-krem);
+  color: var(--color-hijau-900);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (min-width: 640px) {
+  body {
+    font-size: 1.0625rem;
+  }
+}
+
+/* Huruf judul: Fraunces, SOFT 100, WONK 0, berat 600 (DESIGN.md bagian 4). */
+.font-judul {
+  font-family: var(--font-judul);
+  font-weight: 600;
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+}
+
+/* Cincin fokus (DESIGN.md bagian 6.8). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-pagar);
+  outline-offset: 2px;
+}
+
+button,
+a,
+summary,
+select,
+label[for],
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Skala judul (DESIGN.md bagian 4.1). */
+.h1 {
+  font-size: clamp(2rem, 1.4rem + 3vw, 3.25rem);
+  line-height: 1.12;
+}
+.h2 {
+  font-size: clamp(1.625rem, 1.3rem + 1.5vw, 2.25rem);
+  line-height: 1.2;
+}
+.h3 {
+  font-size: 1.1875rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+@media (min-width: 640px) {
+  .h3 {
+    font-size: 1.3125rem;
+  }
+}
+
+.kode-tiket {
+  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.125rem);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-isi {
+  max-width: 68ch;
+}
+
+/* Ikon tambah pada FAQ berputar saat dibuka (DESIGN.md bagian 6.11). */
+details[open] > summary .ikon-tambah {
+  transform: rotate(45deg);
+}
+.ikon-tambah {
+  transition: transform 150ms ease-out;
+}
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Muncul saat digulir (DESIGN.md bagian 8). Hanya aktif bila JS menyiapkannya. */
+.reveal[data-armed="true"] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.reveal[data-armed="true"][data-shown="true"] {
+  opacity: 1;
+  transform: none;
+  transition: opacity 300ms ease-out, transform 300ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  .reveal[data-armed="true"] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Leaflet: penanda lokasi hijau-600 dengan titik putih (DESIGN.md bagian 6.5). */
+.penanda-sapa {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--color-hijau-600);
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(45, 49, 38, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.penanda-sapa::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #fff;
+}
+
+/* Menu ponsel: geser turun 200ms (DESIGN.md bagian 8). */
+@keyframes geser-turun {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.menu-ponsel {
+  animation: geser-turun 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-ponsel {
+    animation: none;
+  }
+}
